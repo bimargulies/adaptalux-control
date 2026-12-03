@@ -198,7 +198,7 @@ class PodPanel(QGroupBox):
         self.pod: Pod | None = None
         self.standby = False
         self._saved: Lighting | None = None
-        self._dimmed: list[int] = []  # LED arms standby turned off
+        self._dimmed: list[int] = []  # arms standby turned off (all but flash)
         self._resume_on_connect = False  # Resume came while the link was down
         self._lock = asyncio.Lock()  # one pod operation at a time
         self._pending: dict[int, float] = {}
@@ -498,12 +498,16 @@ class PodPanel(QGroupBox):
             await self._live().wink()
 
     async def go_standby(self) -> None:
-        """Turn the LED arms off, remembering how they were. Flash arms and boost stay."""
+        """Turn every non-flash arm off, remembering how it was. Flash arms and boost stay.
+
+        Empty rows are darkened too: a lit LED arm whose row says Empty still goes
+        dark, and 0 % to an empty port does nothing.
+        """
         if self.pod is None or self.standby:
             return
         async with self._lock:
             self._pending.clear()
-            self._dimmed = self.setting().led_arms()
+            self._dimmed = self.setting().non_flash_arms()
             self._saved = await self._live().lights_off(self._dimmed)
             self.standby = True
         self._enable()
@@ -524,7 +528,7 @@ class PodPanel(QGroupBox):
         self._enable()
 
     async def _resume_late(self) -> None:
-        """Relight the LED arms standby turned off; boost may have changed meanwhile."""
+        """Relight the arms standby turned off; boost may have changed meanwhile."""
         self._resume_on_connect = False
         if self._saved is None:
             return

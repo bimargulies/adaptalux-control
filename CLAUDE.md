@@ -40,6 +40,9 @@ The sections below record how the protocol was decoded; where they disagree with
   greyed out). Now Resume reaches every panel; a disconnected one unlocks at once and relights the LED arms Standby
   dimmed when it reconnects (boost untouched); File -> Restore ends standby. Fix confirmed by the user; the
   relight-on-reconnect path itself is only covered by tests.
+- Standby (2026-12-02) darkens every arm not set to Flash, Empty rows included: an LED arm in a hole whose row
+  wrongly said Empty stayed lit on George. 0 % to an empty port is harmless. User is careful never to leave a flash
+  arm in a hole marked Empty, so that risk is accepted. Hardware-verified on George 2026-12-02 (user observed).
 - Not done: a standalone .app for other people's Macs (bundling + Developer ID signing/notarization); two-pod Standby unverified on hardware via the window;
   status bytes 5-8 undecoded (user does not want time spent on them).
 

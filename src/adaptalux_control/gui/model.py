@@ -54,6 +54,10 @@ class PodSetting:
     def led_arms(self) -> list[int]:
         return [arm for arm, a in self.arms.items() if a.mode == "led"]
 
+    def non_flash_arms(self) -> list[int]:
+        """LED and empty arms: what Standby darkens, in case a row's mode is wrong."""
+        return [arm for arm, a in self.arms.items() if a.mode != "flash"]
+
 
 def dump(settings: dict[str, PodSetting]) -> str:
     pods = {}

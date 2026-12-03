@@ -53,9 +53,8 @@ def test_led_slider_sends_and_standby_restores(tmp_path):
         assert clients["fred"].writes[-1].hex() == "7780c080808000"
         w.standby_button.click()
         await settle()
-        assert (
-            clients["fred"].writes[-1].hex() == "7780ff80808000"
-        )  # arm 1 dark, others untouched
+        # every arm dark, empty rows too (one may hide a lit LED arm)
+        assert clients["fred"].writes[-1].hex() == "77ffffffffff00"
         assert not fred.rows[1].isEnabled()
         w.standby_button.click()
         await settle()
@@ -63,6 +62,26 @@ def test_led_slider_sends_and_standby_restores(tmp_path):
         assert fred.rows[1].isEnabled()
         await w.panels["fred"].close()
         await w.panels["george"].close()
+
+    asyncio.run(go())
+
+
+def test_standby_leaves_flash_arms_alone(tmp_path):
+    async def go():
+        w, clients = window(tmp_path)
+        await settle()
+        fred = w.panels["fred"]
+        fred.rows[2].mode_buttons["flash"].click()  # arm 2 = slot byte 0, at 100 %
+        await settle()
+        assert clients["fred"].writes[-1].hex() == "77008080808000"
+        w.standby_button.click()
+        await settle()
+        assert clients["fred"].writes[-1].hex() == "7700ffffffff00"
+        w.standby_button.click()
+        await settle()
+        assert clients["fred"].writes[-1].hex() == "77008080808000"
+        for panel in w.panels.values():
+            await panel.close()
 
     asyncio.run(go())
 
@@ -77,7 +96,7 @@ def test_resume_while_dropped_unlocks_and_relights_on_reconnect(tmp_path):
         await settle()
         w.standby_button.click()
         await settle()
-        assert clients["george"].writes[-1].hex() == "7780ff80808000"
+        assert clients["george"].writes[-1].hex() == "77ffffffffff00"
         clients["george"].is_connected = False  # link drops during standby
         george._check_link()
         await settle()
