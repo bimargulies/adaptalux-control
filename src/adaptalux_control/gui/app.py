@@ -8,7 +8,7 @@ from functools import partial
 from pathlib import Path
 
 from PySide6.QtCore import QRectF, QSettings, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QCloseEvent, QPainter, QPen
+from PySide6.QtGui import QAction, QCloseEvent, QIcon, QPainter, QPen
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -813,6 +813,12 @@ class MainWindow(QMainWindow):
         self._settings.setValue("geometry", self.saveGeometry())
 
         async def shutdown() -> None:
+            # Leave the pods in standby (LED arms dark, flash arms and boost alone). A pod that
+            # does not answer must not stop the app from quitting, so each gets a few seconds.
+            await asyncio.gather(
+                *(asyncio.wait_for(p.go_standby(), 5) for p in self.connected()),
+                return_exceptions=True,
+            )
             await asyncio.gather(
                 *(p.close() for p in self.panels.values()), return_exceptions=True
             )
@@ -837,6 +843,8 @@ def main() -> None:
     _name_mac_app("Adaptalux")
     app = QApplication(sys.argv)
     app.setApplicationName("Adaptalux")
+    # Dock icon while running (the .app bundle's .icns covers Finder; Python is the real executable).
+    app.setWindowIcon(QIcon(str(Path(__file__).with_name("icon.png"))))
     loop = qasync.QEventLoop(app)
     asyncio.set_event_loop(loop)
     stop = asyncio.Event()

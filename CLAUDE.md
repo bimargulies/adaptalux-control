@@ -43,6 +43,10 @@ The sections below record how the protocol was decoded; where they disagree with
 - Standby (2026-12-02) darkens every arm not set to Flash, Empty rows included: an LED arm in a hole whose row
   wrongly said Empty stayed lit on George. 0 % to an empty port is harmless. User is careful never to leave a flash
   arm in a hole marked Empty, so that risk is accepted. Hardware-verified on George 2026-12-02 (user observed).
+- Quitting the window runs Standby on every connected pod first (5 s per pod, then quits anyway).
+  Hardware-verified 2026-12-18 (user saw the lights go out on quit).
+- App icon (2026-12-18): light bulb drawn by `scripts/draw-icon.py` into `gui/icon.png` (checked in); the window sets
+  it as the Dock icon, `make-app.sh` builds an .icns for Finder. User confirmed both show.
 - Not done: a standalone .app for other people's Macs (bundling + Developer ID signing/notarization); two-pod Standby unverified on hardware via the window;
   status bytes 5-8 undecoded (user does not want time spent on them).
 

@@ -187,7 +187,8 @@ Each pod has a section with a Boost switch and, for each arm, an Empty / LED / F
 switch with a brightness slider (LED) or power buttons 1-5 (Flash). The Standby button
 at the top turns off every arm not set to Flash (Empty ones too, in case an LED arm sits
 in a hole set to Empty) and, pressed again, puts them back. Flash arms and boost are
-left alone. **File** saves and restores a setup to a YAML file: saving
+left alone. Quitting the window does the same standby on the way out, so the LED arms
+go dark. **File** saves and restores a setup to a YAML file: saving
 includes only the pods you have set up in the window, and restoring touches only the
 pods in the file. **Pods → Identify Pods…** names new pods. The pod cannot report
 which arms are empty, LED or flash, so the window remembers them through the last

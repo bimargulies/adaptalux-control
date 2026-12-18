@@ -20,7 +20,18 @@ fi
 
 mkdir -p "$dest"
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+
+# Finder icon: build an .icns from the light bulb PNG the window also uses for its Dock icon.
+iconset=$(mktemp -d)/Adaptalux.iconset
+mkdir -p "$iconset"
+png="$repo/src/adaptalux_control/gui/icon.png"
+for size in 16 32 128 256 512; do
+    sips -z $size $size "$png" --out "$iconset/icon_${size}x${size}.png" >/dev/null
+    sips -z $((size * 2)) $((size * 2)) "$png" --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns "$iconset" -o "$app/Contents/Resources/Adaptalux.icns"
+rm -rf "$(dirname "$iconset")"
 
 # The launcher replaces itself with Python (exec), so the window runs as this app: one Dock icon,
 # and macOS asks about Bluetooth for "Adaptalux" instead of a terminal.
@@ -47,6 +58,8 @@ cat > "$app/Contents/Info.plist" <<'EOF'
     <string>io.github.bimargulies.adaptalux-control</string>
     <key>CFBundleExecutable</key>
     <string>adaptalux</string>
+    <key>CFBundleIconFile</key>
+    <string>Adaptalux</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleVersion</key>
