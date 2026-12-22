@@ -7,6 +7,7 @@ from collections.abc import Awaitable, Callable
 from functools import partial
 from pathlib import Path
 
+from bleak.exc import BleakError
 from PySide6.QtCore import QRectF, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QCloseEvent, QIcon, QPainter, QPen
 from PySide6.QtWidgets import (
@@ -34,9 +35,12 @@ from ..pod import BoostOff, Pod, PodNotFound
 from ..protocol import ARM_TO_SLOT, battery_percent
 from ..registry import PodRegistry, scan_pods
 from . import model
+from .focus import FocusServer
 from .model import ArmSetting, PodSetting
 
 CONFIG_DIR = Path.home() / ".config" / "adaptalux-control"
+FOCUS_SOCKET = CONFIG_DIR / "control.sock"  # the camera capture app asks for Focus here
+FOCUS_TIMEOUT = 5  # seconds per pod for a Focus boost change
 LED_SEND_INTERVAL = 0.06  # seconds between brightness packets while a slider moves
 LOW_BATTERY = 20  # percent; below this, on battery: red label, beep, popup
 ALERT_SOUND = "Sosumi"  # a macOS system sound (/System/Library/Sounds)
@@ -208,6 +212,9 @@ class PodPanel(QGroupBox):
         self._misses = 0  # status requests in a row the pod did not answer
         self._warned_low = False  # the low-battery popup has been shown for this drop
         self.low_alert: QMessageBox | None = None
+        self.focus_boosted = (
+            False  # Focus turned boost on here and will turn it off again
+        )
 
         layout = QVBoxLayout(self)
         top = QHBoxLayout()
@@ -436,6 +443,7 @@ class PodPanel(QGroupBox):
 
     def _boost_toggled(self, on: bool) -> None:
         self.touched = True
+        self.focus_boosted = False  # the user has taken boost back from Focus
 
         async def go() -> None:
             async with self._lock:
@@ -487,9 +495,20 @@ class PodPanel(QGroupBox):
 
     # -- whole-pod operations -------------------------------------------------
 
+    async def focus_boost(self, on: bool) -> None:
+        """Boost on for Focus, or back off. Doesn't count as the user setting the pod up."""
+        async with self._lock:
+            await self._live().set_boost(on)
+        self.focus_boosted = on
+        self.boost.blockSignals(True)
+        self.boost.setChecked(on)
+        self.boost.blockSignals(False)
+        self._say("boost on for Focus (camera app)" if on else "Focus over: boost off")
+
     def setting(self) -> PodSetting:
         return PodSetting(
-            boost=self.boost.isChecked(),
+            # Focus's boost is temporary: save the pod as the user set it.
+            boost=self.boost.isChecked() and not self.focus_boosted,
             arms={arm: row.setting() for arm, row in self.rows.items()},
         )
 
@@ -615,6 +634,8 @@ class MainWindow(QMainWindow):
         self.panels: dict[str, PodPanel] = {}
         self._busy: asyncio.Future | None = None
         self._closing = False
+        self._focus_lock = asyncio.Lock()
+        self.focus_server: FocusServer | None = None
 
         central = QWidget()
         outer = QVBoxLayout(central)
@@ -716,6 +737,52 @@ class MainWindow(QMainWindow):
 
         self._run(go())
 
+    async def focus(self, on: bool) -> tuple[bool, str]:
+        """Focus for the camera app: boost on for every connected pod not already in boost,
+        or off again for just those. Returns (ok, message); never raises."""
+        async with self._focus_lock:
+            done, failed = [], []
+            if on:
+                targets = [p for p in self.connected() if not p.boost.isChecked()]
+                if not self.connected():
+                    return False, "no pod is connected"
+            else:
+                targets = [p for p in self.panels.values() if p.focus_boosted]
+            for panel in targets:
+                try:
+                    await asyncio.wait_for(panel.focus_boost(on), FOCUS_TIMEOUT)
+                    done.append(panel.label)
+                except (NotConnected, TimeoutError, BleakError, OSError) as exc:
+                    if not on:
+                        panel.focus_boosted = (
+                            False  # don't keep retrying a pod that is gone
+                        )
+                    failed.append(f"{panel.label} ({exc or type(exc).__name__})")
+            verb = "boost on" if on else "boost off"
+            message = (
+                f"{verb}: {', '.join(done)}"
+                if done
+                else (
+                    "every connected pod was already in boost"
+                    if on
+                    else "nothing to undo"
+                )
+            )
+            if failed:
+                message += f"; failed: {', '.join(failed)}"
+            standby = [p.label for p in targets if p.standby and p.label in done]
+            if on and standby:
+                message += f"; in standby, lights off: {', '.join(standby)}"
+            self._say(("Focus on, " if on else "Focus off, ") + message)
+            return (bool(done) or not failed), message
+
+    async def start_focus_server(self, path: Path = FOCUS_SOCKET) -> None:
+        server = FocusServer(path, self.focus)
+        if await server.start():
+            self.focus_server = server
+        else:
+            self._say("another Adaptalux window is already taking Focus requests")
+
     def reconnect_all(self) -> None:
         for panel in self.panels.values():
             panel.reconnect()
@@ -813,6 +880,10 @@ class MainWindow(QMainWindow):
         self._settings.setValue("geometry", self.saveGeometry())
 
         async def shutdown() -> None:
+            # Undo Focus first, so standby leaves boost as the user had it.
+            if self.focus_server is not None:
+                await self.focus_server.close()
+            await self.focus(False)
             # Leave the pods in standby (LED arms dark, flash arms and boost alone). A pod that
             # does not answer must not stop the app from quitting, so each gets a few seconds.
             await asyncio.gather(
@@ -851,5 +922,6 @@ def main() -> None:
     app.aboutToQuit.connect(stop.set)
     window = MainWindow()
     window.show()
+    asyncio.ensure_future(window.start_focus_server())
     with loop:
         loop.run_until_complete(stop.wait())

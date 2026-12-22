@@ -321,3 +321,63 @@ def test_battery_shown_as_percent_with_low_warning(tmp_path, monkeypatch):
         await w.panels["george"].close()
 
     asyncio.run(go())
+
+
+def test_focus_boosts_only_pods_not_in_boost_and_undoes_just_those(tmp_path):
+    async def go():
+        w, clients = window(tmp_path)
+        await settle()
+        fred, george = w.panels["fred"], w.panels["george"]
+        george.boost.setChecked(True)  # the user's own boost: Focus must leave it alone
+        await settle()
+        ok, message = await w.focus(True)
+        assert ok and message == "boost on: fred"
+        assert clients["fred"].boost == 1 and fred.boost.isChecked()
+        # Focus's boost is temporary: a saved configuration keeps the user's setting
+        assert not fred.setting().boost and george.setting().boost
+        ok, message = await w.focus(False)
+        assert ok and message == "boost off: fred"
+        assert clients["fred"].boost == 0 and not fred.boost.isChecked()
+        assert clients["george"].boost == 1
+
+    asyncio.run(go())
+
+
+def test_focus_with_no_pod_connected_says_so(tmp_path):
+    async def go():
+        w, _ = window(tmp_path)
+        await settle()
+        for panel in w.panels.values():
+            panel.pod = None
+        assert await w.focus(True) == (False, "no pod is connected")
+
+    asyncio.run(go())
+
+
+def test_focus_socket_and_client_disconnect_ends_focus(tmp_path):
+    import json
+    import tempfile
+    from pathlib import Path
+
+    async def go():
+        w, clients = window(tmp_path)
+        await settle()
+        # a short path: Unix socket paths are limited to about 104 bytes on macOS
+        path = Path(tempfile.mkdtemp(dir="/tmp")) / "c.sock"
+        await w.start_focus_server(path)
+        assert w.focus_server is not None
+        reader, writer = await asyncio.open_unix_connection(str(path))
+        writer.write(b'{"focus": true}\n')
+        reply = json.loads(await reader.readline())
+        assert reply == {"ok": True, "focus": True, "message": "boost on: fred, george"}
+        writer.write(b"nonsense\n")
+        assert json.loads(await reader.readline())["message"] == "bad request"
+        # a second window must not take the socket over
+        assert not await type(w.focus_server)(path, w.focus).start()
+        writer.close()  # the camera app quit or crashed while Focus was on
+        await settle()
+        assert clients["fred"].boost == 0 and clients["george"].boost == 0
+        await w.focus_server.close()
+        assert not path.exists()
+
+    asyncio.run(go())

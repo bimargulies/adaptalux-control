@@ -208,6 +208,26 @@ it after moving the clone, and run `uv sync --extra gui` again after pulling cha
 Errors go to `~/Library/Logs/adaptalux.log`. Quit the app before running scripts:
 only one program can be connected to a pod at a time.
 
+### Focus, from another app
+
+While it runs, the window listens on a Unix socket at
+`~/.config/adaptalux-control/control.sock` so that a camera app can ask for **Focus**:
+every connected pod not already in boost goes into boost (a brighter view while
+focusing), and ending Focus turns boost off again on just those pods. The camera app
+[Macro Capture for Sony](https://github.com/bimargulies/macro-capture-for-sony) uses it
+and ends Focus for each exposure. One JSON object per line each way:
+
+```
+-> {"focus": true}
+<- {"ok": true, "focus": true, "message": "boost on: fred, george"}
+-> {"focus": false}
+<- {"ok": true, "focus": false, "message": "boost off: fred, george"}
+```
+
+If the client disconnects while Focus is on, the window ends it. Saving a configuration
+records your own boost setting, not Focus's; switching a pod's Boost by hand takes it
+back from Focus.
+
 ## Sessions
 
 A `Pod` is a session, from `connect` until `close` (use `async with`). While it is

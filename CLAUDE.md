@@ -47,6 +47,12 @@ The sections below record how the protocol was decoded; where they disagree with
   Hardware-verified 2026-12-18 (user saw the lights go out on quit).
 - App icon (2026-12-18): light bulb drawn by `scripts/draw-icon.py` into `gui/icon.png` (checked in); the window sets
   it as the Dock icon, `make-app.sh` builds an .icns for Finder. User confirmed both show.
+- Focus for the camera app (2026-12-22): `gui/focus.py` serves `~/.config/adaptalux-control/control.sock`
+  (JSON lines, `{"focus": bool}`); the window boosts every connected pod not in boost and later un-boosts just those
+  (`PodPanel.focus_boosted`). Client disconnect or window quit ends Focus. Client: ../macro-capture-for-sony
+  (`FocusLink.swift`), which ends Focus before each half-press and restores it at the capture signal. Why boost: the
+  live view at 1/200 shows travelling stripes from the arms; boost cures them, arms at 100 % without boost do not.
+  Hardware-verified 2026-12-22 (Fred + George: on, a shot with boost off during the exposure, off).
 - Not done: a standalone .app for other people's Macs (bundling + Developer ID signing/notarization); two-pod Standby unverified on hardware via the window;
   status bytes 5-8 undecoded (user does not want time spent on them).
 
